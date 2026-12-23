@@ -12,6 +12,9 @@ dialog:has(#importPreview){width:min(850px,95vw)}#importPreview .tablewrap{max-h
 #modal button:disabled{opacity:.45;cursor:not-allowed;filter:none}#birthStatus{margin:12px 0 4px;overflow-wrap:anywhere}#birthConfirm{border:1px solid #cadbd0;border-radius:10px;padding:12px;margin:10px 0}#birthConfirm[hidden]{display:none}
 /* Consolidated automatic herd classification cards */
 .herd-summary .herd-groups{grid-template-columns:repeat(4,minmax(0,1fr))}.herd-filter{font-weight:normal;white-space:normal}.herd-filter:hover{border-color:#80ad89}.pending-herd{display:block;font-size:12px;color:#984323;margin-top:4px;line-height:1.3}.herd-filter span{overflow-wrap:anywhere}@media(max-width:600px){.herd-summary .herd-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.herd-filter{min-height:78px}}
+
+/* Public aggregate statistics: separate from farm records. */
+.stats-panel{padding:15px 19px;margin-bottom:16px}.stats-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.stats-title h2{margin:0;font-size:17px}.stats-counts{display:grid;grid-template-columns:1fr 1fr;gap:9px}.stats-count{border:1px solid #dce8df;background:#f3f7f4;border-radius:10px;padding:10px 14px}.stats-count span{display:block;font-size:13px;color:#64766c}.stats-count b{font-size:25px;color:#164b37}.stats-panel p{margin:9px 0 0;font-size:13px}.stats-options{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px}.stats-options button{font-size:13px;padding:8px 11px}.stats-options a{font-size:13px;color:inherit}.stats-refresh{font-size:13px;padding:6px 10px}
 </style></head><body><header><div class="logo"><div class="logo-icon">牧</div><div><strong>우리목장</strong><small id="farmHeader">내 목장</small></div></div><button onclick="go('settings')">내 설정</button></header><div class="layout"><nav id="nav"></nav><main id="main"></main></div><div class="bottom" id="bottom"></div><dialog id="modal"></dialog><div id="toast" role="status"></div><input id="file" type="file" hidden><script>
 'use strict';
 const KEY='uri-mokjang-v1', GROUPS=['착유우','건유우','육성우','송아지','기타','사육 확인 필요','판매·도태'], HEIFER_GROUPS=['큰송우(임신)','큰송우(미임신·미확인)','중송우','어송우','독우'], HEIFER_UNKNOWN='육성우(월령 확인 필요)', TYPES=['수정','임신확인','임신미확인','유산','건유','분만'], navs=[['home','홈'],['cows','개체관리'],['repro','번식관리'],['milk','납유관리'],['ledger','가계부'],['settings','설정·백업']];
@@ -22,7 +25,7 @@ function validate(d){if(!d||d.version!==1||!d.farm||!Array.isArray(d.cows)||!Arr
 let state;let initialError='';try{let v=localStorage.getItem(KEY);state=v?validate(JSON.parse(v)):blank()}catch(e){state=blank();initialError='기존 저장 데이터 읽기 실패. 백업 복구 전까지 새 기록을 저장하지 마세요.'}let page='home', search='', groupFilter='전체',selectedCowId=null,ledgerMonth=today().slice(0,7),ledgerFilter='전체';
 function commit(next,msg='저장 완료',restore=false){try{if(initialError&&!restore)throw Error('백업 복구가 먼저 필요합니다.');if(!initialError){let raw=localStorage.getItem(KEY);if(raw===null?!syncEmpty(state):JSON.stringify(validate(JSON.parse(raw)))!==JSON.stringify(state))throw Error('다른 창에서 기록이 변경되었습니다. 새로고침 후 다시 입력하세요.');}validate(next);localStorage.setItem(KEY,JSON.stringify(next));state=next;initialError='';render();toast(msg);try{syncAfterSave()}catch(_){}return true}catch(e){toast('저장 실패: '+e.message);return false}}
 function toast(t){$('toast').textContent=t;$('toast').style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.display='none',4000)}
-function go(p){page=p;search='';groupFilter='전체';if(p==='ledger')ledgerFilter='전체';render();window.scrollTo(0,0)}
+function go(p){page=p;search='';groupFilter='전체';if(p==='ledger')ledgerFilter='전체';render();if(p==='home')statsRefresh();window.scrollTo(0,0)}
 function cowEvents(id,db=state){return db.events.filter(e=>e.cow===id).sort((a,b)=>a.date.localeCompare(b.date)||db.events.indexOf(a)-db.events.indexOf(b))}
 function recordStatus(events){let served=null,lastService=null,confirmed=false,calved=null,dried=false,attempts=0,calvings=0,semen='',semenLegacy=false,preg='기록 없음';for(const e of events){if(e.type==='분만'){served=null;lastService=null;confirmed=false;calved=e.date;dried=false;attempts=0;calvings++;semen='';semenLegacy=false;preg='분만 후 미수정'}else if(e.type==='수정'){served=e.date;lastService=e.date;confirmed=false;attempts++;semen=e.semen??e.note;semenLegacy=e.semen===undefined;preg='임신감정 대기'}else if(e.type==='임신확인'){confirmed=!!served;preg=confirmed?'임신확인':'수정일 확인 필요'}else if(['유산','임신미확인'].includes(e.type)){served=null;confirmed=false;preg=e.type==='유산'?'유산':'미임신 확인'}else if(e.type==='건유')dried=true}return {served,lastService,confirmed,calved,dried,attempts,calvings,semen,semenLegacy,preg}}
 function status(c,db=state){return recordStatus(cowEvents(c.id,db))}
@@ -46,7 +49,7 @@ function heiferDashboard(){return `<div class="heifer-summary"><div class="heife
 function matchesGroup(c){return groupFilter==='전체'||(groupFilter==='사육 확인 필요'&&c.group===groupFilter)||heiferGroup(c)===groupFilter}
 function openHerdGroup(g){page='cows';search='';groupFilter=g;render();window.scrollTo(0,0)}
 function herdCounts(cows,db=state,asOf=today()){const groups=['착유우','건유우',...HEIFER_GROUPS,HEIFER_UNKNOWN,'기타'];const counts=Object.fromEntries(groups.map(g=>[g,0])),pending=Object.fromEntries(groups.map(g=>[g,0]));for(const c of cows){const g=heiferGroup(c,db.farm,asOf,db);if(c.group==='사육 확인 필요'){if(pendingHeifer(c,db)&&Object.hasOwn(pending,g))pending[g]++;continue}if(c.group==='판매·도태')continue;if(Object.hasOwn(counts,g))counts[g]++}return {total:Object.values(counts).reduce((sum,n)=>sum+n,0),counts,pending}}
-function home(){let herd=herdCounts(state.cows), m=[...state.milk].sort((a,b)=>b.date.localeCompare(a.date)),last=m[0], upcoming=tasks().filter(x=>x.date<=dateAdd(today(),14));return header('목장 현황',`${esc(state.farm.name)} · ${today()}`)+syncHome()+`<section class="panel herd-summary" aria-label="전체 사육두수 및 우군별 현황"><div class="herd-header"><div><h2>전체 사육두수</h2><span class="muted">현재 사육 중인 모든 개체</span></div><div class="herd-total">${num(herd.total)} <small>두</small></div></div><div class="herd-groups">${Object.entries(herd.counts).filter(([g,n])=>!['기타',HEIFER_UNKNOWN].includes(g)||n||herd.pending[g]).map(([g,n])=>`<button type="button" class="herd-group herd-filter" onclick="openHerdGroup('${g}')"><span>${esc(g)}</span><b>${num(n)} <small>두</small></b>${herd.pending[g]?'<small class="pending-herd">사육 확인 +'+num(herd.pending[g])+'두</small>':''}</button>`).join('')}</div>${state.cows.some(c=>c.group==='사육 확인 필요')?`<p class="notice">사육 확인 필요: ${state.cows.filter(c=>c.group==='사육 확인 필요').length}두 (전체 사육두수에서 제외). 산차 0인 개체의 자동 분류는 별도 표시합니다. 실제 사육이 확인되면 개체정보에서 육성우·송아지 등으로 지정하세요.</p>`:''}${heiferDashboard()}</section><div class="cards home-milk">${[['최근 납유량',last?num(last.kg)+' kg':'—'],['쿼터 달성률',last&&state.farm.quota?num(last.kg/state.farm.quota*100)+'%':'—']].map(([l,v])=>`<div class="card"><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="grid"><section class="panel"><h2>오늘 할 일 · 14일 이내</h2>${upcoming.length?upcoming.slice(0,8).map(x=>`<div class="task"><div><b>${esc(x.cow)}호 · ${x.type}</b><span class="muted">${x.date}</span></div>${badge(x)}</div>`).join(''):'<div class="empty">예정된 일정이 없어요.</div>'}${btn('전체 일정 보기',"go('repro')")}</section><section class="panel"><h2>빠른 기록</h2><div class="quick">${btn('개체 등록',"cowForm()",true)}${btn('수정',"eventForm('수정')",true)}${btn('납유량',"milkForm()",true)}${btn('임신감정',"eventForm('임신감정')")}${btn('건유',"eventForm('건유')")}${btn('분만',"eventForm('분만')")}${btn('+ 수입',"moneyForm('수입')")}${btn('+ 지출',"moneyForm('지출')")}</div></section></div>${homeLedger()}<section class="panel"><h2>최근 납유량</h2>${bars(m.slice(0,7).reverse())}</section>`}
+function home(){let herd=herdCounts(state.cows), m=[...state.milk].sort((a,b)=>b.date.localeCompare(a.date)),last=m[0], upcoming=tasks().filter(x=>x.date<=dateAdd(today(),14));return header('목장 현황',`${esc(state.farm.name)} · ${today()}`)+syncHome()+statsPanel()+`<section class="panel herd-summary" aria-label="전체 사육두수 및 우군별 현황"><div class="herd-header"><div><h2>전체 사육두수</h2><span class="muted">현재 사육 중인 모든 개체</span></div><div class="herd-total">${num(herd.total)} <small>두</small></div></div><div class="herd-groups">${Object.entries(herd.counts).filter(([g,n])=>!['기타',HEIFER_UNKNOWN].includes(g)||n||herd.pending[g]).map(([g,n])=>`<button type="button" class="herd-group herd-filter" onclick="openHerdGroup('${g}')"><span>${esc(g)}</span><b>${num(n)} <small>두</small></b>${herd.pending[g]?'<small class="pending-herd">사육 확인 +'+num(herd.pending[g])+'두</small>':''}</button>`).join('')}</div>${state.cows.some(c=>c.group==='사육 확인 필요')?`<p class="notice">사육 확인 필요: ${state.cows.filter(c=>c.group==='사육 확인 필요').length}두 (전체 사육두수에서 제외). 산차 0인 개체의 자동 분류는 별도 표시합니다. 실제 사육이 확인되면 개체정보에서 육성우·송아지 등으로 지정하세요.</p>`:''}${heiferDashboard()}</section><div class="cards home-milk">${[['최근 납유량',last?num(last.kg)+' kg':'—'],['쿼터 달성률',last&&state.farm.quota?num(last.kg/state.farm.quota*100)+'%':'—']].map(([l,v])=>`<div class="card"><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="grid"><section class="panel"><h2>오늘 할 일 · 14일 이내</h2>${upcoming.length?upcoming.slice(0,8).map(x=>`<div class="task"><div><b>${esc(x.cow)}호 · ${x.type}</b><span class="muted">${x.date}</span></div>${badge(x)}</div>`).join(''):'<div class="empty">예정된 일정이 없어요.</div>'}${btn('전체 일정 보기',"go('repro')")}</section><section class="panel"><h2>빠른 기록</h2><div class="quick">${btn('개체 등록',"cowForm()",true)}${btn('수정',"eventForm('수정')",true)}${btn('납유량',"milkForm()",true)}${btn('임신감정',"eventForm('임신감정')")}${btn('건유',"eventForm('건유')")}${btn('분만',"eventForm('분만')")}${btn('+ 수입',"moneyForm('수입')")}${btn('+ 지출',"moneyForm('지출')")}</div></section></div>${homeLedger()}<section class="panel"><h2>최근 납유량</h2>${bars(m.slice(0,7).reverse())}</section>`}
 function bars(m){let max=Math.max(1,...m.map(x=>x.kg));return m.length?m.map(x=>`<div class="barrow"><span>${x.date.slice(5)}</span><div class="bar"><i style="width:${x.kg/max*100}%"></i></div><b>${num(x.kg)} kg</b></div>`).join(''):'<div class="empty">납유량을 기록하면 추이를 확인할 수 있어요.</div>'}
 function excelGuide(){return `<details class="panel excel-guide"${state.cows.length===0?' open':''}><summary>처음 사용하시나요? 엑셀 다운로드 및 개체 등록 방법</summary><div class="guide-body"><h3>1. 젖소개량사업소에서 엑셀 내려받기</h3><ol><li>컴퓨터에서 평소 이용하는 농협 젖소개량사업소 검정성적 조회 사이트에 접속하고 로그인하세요.</li><li>검정성적 조회에서 가장 최근 검정년월을 선택하고 <strong>개체 검정성적</strong> 보고서를 여세요.</li><li>보고서의 엑셀 저장 또는 내보내기 기능으로 <strong>.xlsx</strong> 파일을 내려받으세요. 버튼 이름은 조회 화면에 따라 다를 수 있습니다.</li><li>다운로드 폴더에서 방금 저장한 파일을 확인하세요. 파일명이 noname.xlsx 등으로 표시될 수도 있습니다. 파일 내용을 편집할 필요는 없습니다.</li></ol><h3>2. 우리목장에 엑셀 가져오기</h3><ol><li>우리목장 개체관리에서 <strong>엑셀 일괄 등록</strong>을 누르고 다운로드한 파일을 선택하세요.</li><li>자동 선택된 항목을 확인하세요. 관리번호는 개체번호, 이력제코드는 이표번호, 산차와 분만일은 각각 해당 항목으로 가져옵니다.</li><li>검정성적의 산차·유량별로 확인한 우군만 선택하세요. 확실하지 않으면 사육 확인 필요로 남겨 두세요.</li><li>우군 정보가 없으면 사육 확인 필요로 등록됩니다. 신규 두수, 기존 개체 제외, 오류 및 미리보기 내용을 확인한 뒤 <strong>확인 후 등록</strong>을 누르세요. 기존 개체는 기본적으로 건너뜁니다.</li></ol><p class="notice">등록 전 현재 사육두수와 비교하세요. 보고서에 없는 생년월일, 수정일, 임신·건유 상태는 따로 입력해야 합니다. 사육 확인 필요 개체는 확인 전까지 전체 사육두수에서 제외됩니다.</p><p class="muted">휴대폰에서는 다운로드한 엑셀을 파일 앱 또는 다운로드 폴더에서 선택하세요. 파일과 목장 기록은 현재 기기 안에서 처리됩니다. 기존 기록이 있다면 먼저 설정에서 전체 백업을 받으세요. 가상 데이터 체험 중이라면 백업 후 새 목장을 시작해야 실제 개체를 등록할 수 있습니다.</p><div class="row">${btn('엑셀 파일 선택','importXlsx()',true)}</div></div></details>`}
 function cows(){let rows=state.cows.filter(c=>matchesGroup(c)&&c.id.toLowerCase().includes(search.toLowerCase()));return header('개체관리','개체번호로 검색하고 사육 상태를 관리하세요.',`<div class="row">${btn('엑셀 일괄 등록','importXlsx()')}${btn('+ 개체 등록','cowForm()',true)}</div>`)+birthPanel()+excelGuide()+`<section class="panel"><div class="toolbar"><input aria-label="개체번호 검색" placeholder="개체번호 검색" value="${esc(search)}" oninput="search=this.value;drawCows()"><select style="width:auto" aria-label="우군 선택" onchange="groupFilter=this.value;drawCows()">${['전체',...displayGroupOptions()].map(g=>`<option ${groupFilter===g?'selected':''}>${g}</option>`).join('')}</select></div><div id="cowlist">${cowTable(rows)}</div></section>`}
@@ -234,7 +237,7 @@ async function syncRun(manual=false){let s=syncSession;if(!s){if(manual)syncDisp
 function syncAfterSave(){if(syncApplying)return;if(!syncSession){if(syncRemembered())syncDisplay('기기에 저장됨 · 동기화 다시 연결 필요');return}syncDisplay('기기에 저장됨 · 동기화 대기');clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncRun(),SYNC_DELAY)}
 async function syncResolve(i){let conflict=syncConflict,s=syncSession;if(!conflict||!s||syncBusy||!conflict.heads.length||conflict.heads.length>3)return;if(Date.now()<syncRetryAt){syncDisplay('무료 사용 한도 제한 · 잠시 후 다시 시도하세요.');return;}if(i>=0&&!conflict.previews?.[i]){syncDisplay('먼저 Drive 기록 요약을 확인하세요.');return}let chosen=i<0?syncSummary(state):conflict.previews[i];if(!confirm('선택: '+chosen.name+' / 개체 '+chosen.cows+'두, 생년월일 '+chosen.births+', 번식 '+chosen.events+'건, 납유 '+chosen.milk+'건, 가계부 '+chosen.ledger+'건. 양쪽 기록을 백업하고 비교했나요? 선택한 기록만 기준으로 사용합니다. 이전 클라우드 파일은 삭제하지 않습니다.'))return;syncBusy=true;try{let text=syncCurrentText(),heads=await syncList(s),key=a=>a.map(h=>h.rev).sort().join(',');if(key(heads)!==key(conflict.heads))throw Error('클라우드가 변경되었습니다. 다시 동기화하세요.');let data=i<0?JSON.parse(text):await syncRead(s,conflict.heads[i]);let hash=await syncHash(data);syncCheckUnchanged(text);let rev=await syncWrite(s,data,hash,heads.map(h=>h.rev));syncCheckSession(s);syncCheckUnchanged(text);if(i>=0){syncApplying=true;try{if(!commit(data,'선택한 클라우드 기록으로 변경'))throw Error('기기 저장 실패')}finally{syncApplying=false}}syncSetMeta(s.account,rev,hash);syncConflict=null;syncEvidence=null;syncDisplay('기준 기록 저장 완료 · 다시 동기화하여 확인하세요.')}catch(e){syncDisplay(e.message)}finally{syncBusy=false}}
 async function syncDownloadConflict(i){try{let s=syncSession,h=syncConflict?.heads[i];if(!h)throw Error('클라우드 기록을 다시 확인하세요.');let db=await syncRead(s,h);download(JSON.stringify(db,null,2),'우리목장_Drive_백업_'+h.rev+'.json','application/json')}catch(e){syncDisplay(e.message)}}
-async function syncAuthorize(resp,gen){if(gen!==syncGeneration)return;syncConnecting=false;try{if(!resp.access_token||resp.error||!google.accounts.oauth2.hasGrantedAllScopes(resp,SYNC_SCOPE))throw Error('앱 전용 Drive 접근 권한이 필요합니다.');let s={token:resp.access_token,until:Date.now()+Number(resp.expires_in||0)*1000,gen,account:null};syncSession=s;let info=await(await syncFetch(s,syncAPI+'/about?fields=user(permissionId%2CemailAddress)')).json();let account=info.user?.permissionId;if(!account)throw Error('Google 계정을 확인할 수 없습니다.');let m=syncMeta();if(m&&m.account!==account)throw Error('이 기기에 등록된 다른 Google 계정입니다. 기존 목장 기록 보호를 위해 연결하지 않았습니다.');if(!m&&!confirm('Google 계정 '+(info.user?.emailAddress||'확인 완료')+'에 이 기기의 목장 기록을 연결할까요?'))throw Error('연결 취소');s.account=account;if(!m)syncSetMeta(account);syncDisplay('Google 계정 연결 완료');await syncRun(true)}catch(e){syncStop();syncDisplay(e.message)}}
+async function syncAuthorize(resp,gen){if(gen!==syncGeneration)return;syncConnecting=false;try{if(!resp.access_token||resp.error||!google.accounts.oauth2.hasGrantedAllScopes(resp,SYNC_SCOPE))throw Error('앱 전용 Drive 접근 권한이 필요합니다.');let s={token:resp.access_token,until:Date.now()+Number(resp.expires_in||0)*1000,gen,account:null};syncSession=s;let info=await(await syncFetch(s,syncAPI+'/about?fields=user(permissionId%2CemailAddress)')).json();let account=info.user?.permissionId;if(!account)throw Error('Google 계정을 확인할 수 없습니다.');let m=syncMeta();if(m&&m.account!==account)throw Error('이 기기에 등록된 다른 Google 계정입니다. 기존 목장 기록 보호를 위해 연결하지 않았습니다.');if(!m&&!confirm('Google 계정 '+(info.user?.emailAddress||'확인 완료')+'에 이 기기의 목장 기록을 연결할까요?'))throw Error('연결 취소');s.account=account;if(!m)syncSetMeta(account);syncDisplay('Google 계정 연결 완료');await syncRun(true);if(syncSession===s)setTimeout(()=>statsRefresh(true),100)}catch(e){syncStop();syncDisplay(e.message)}}
 function syncLoadGsi(show=false){if(globalThis.google?.accounts?.oauth2)return true;if(syncGsiLoading){if(show)syncDisplay('Google 연결 준비 중 · 잠시 후 다시 눌러 주세요.');return false}syncGsiLoading=true;let el=document.createElement('script');el.src='https://accounts.google.com/gsi/client';el.async=true;el.onload=()=>{syncGsiLoading=false;if(!syncSession&&!syncConnecting)syncDisplay(syncRemembered()?'이전 연결이 있습니다 · 동기화 다시 연결을 누르세요.':'연결 준비 완료 · Google 계정 연결을 다시 누르세요.')};el.onerror=()=>{syncGsiLoading=false;el.remove();if(!syncSession)syncDisplay('Google 연결 모듈을 불러오지 못했습니다. 다시 연결을 눌러 주세요.')};document.head.appendChild(el);if(show)syncDisplay('Google 연결 준비 중 · 잠시 후 다시 눌러 주세요.');return false}
 function syncConnect(forceChoose=false){try{if(state.demo||initialError)throw Error('가상 데이터 또는 복구 필요한 목장은 연결할 수 없습니다.');if(!SYNC_CLIENT_ID)throw Error('Google OAuth 설정 후 실제 연결이 가능합니다.');if(syncConnecting||syncBusy){syncDisplay('Google 연결 또는 동기화 진행 중 · 잠시 기다려 주세요.');return}if(!forceChoose&&syncSession&&syncSession.until>Date.now()+30000){syncRun(true);return;}if(!syncLoadGsi(true))return;let remembered=syncRemembered();syncStop();let gen=syncGeneration;syncConnecting=true;syncDisplay('Google 연결 중…');google.accounts.oauth2.initTokenClient({client_id:SYNC_CLIENT_ID,scope:SYNC_SCOPE,include_granted_scopes:false,callback:r=>syncAuthorize(r,gen),error_callback:()=>{if(gen===syncGeneration){syncConnecting=false;syncDisplay('Google 연결 창이 닫혔습니다. 다시 연결 또는 계정 다시 선택을 눌러 주세요.')}}}).requestAccessToken({prompt:remembered&&!forceChoose?'':'select_account'});}catch(e){syncConnecting=false;syncDisplay(e.message)}}
 
@@ -279,7 +282,115 @@ async function birthReadFile(e){let j=birthJob,f=e.target.files[0];e.target.valu
 function birthPlan(db,rows){const next=clone(db),eligible=new Map(birthCandidates(db).filter(x=>x.eligible).map(x=>[x.id,x.tag]));let n=0;for(let r of rows){if(!r.birth||eligible.get(r.id)!==r.tag)continue;let c=next.cows.find(x=>x.id===r.id);if(!c||c.birth||!birthValidForCow(r.birth,c,db))continue;c.birth=r.birth;n++}validate(next);return{next,n}}
 function birthApply(){const j=birthJob;if(!j||j.active||initialError||state.demo)return;try{const p=birthPlan(state,j.rows);if(!p.n){toast('저장할 생년월일이 없습니다. 기존 기록은 유지됩니다.');return}if(!confirm(p.n+'두의 비어 있는 생년월일만 채울까요? 개체번호·이표번호·우군·번식·납유·가계부 기록은 변경하지 않습니다.'))return;if(commit(p.next,'생년월일 '+p.n+'두 보완 완료'))birthClose()}catch(e){toast('생년월일 저장 실패: '+e.message)}}
 
-if(syncRemembered())syncMessage='이전 연결이 있습니다 · 동기화 다시 연결 필요';render();if(SYNC_CLIENT_ID){if(syncRemembered()&&!initialError&&!state.demo)syncLoadGsi();setInterval(()=>syncRun(),SYNC_POLL);window.addEventListener('focus',()=>syncRun());window.addEventListener('online',()=>syncRun());window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC_KEY){syncStop();syncDisplay('다른 창에서 기록 또는 연결이 변경되었습니다. 새로고침 후 연결하세요.')}})}if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(()=>{});
+
+// Public counts use a random code stored in a separate per-account Drive app-data file. No farm data or account identity is sent to the counter.
+const STATS_ENDPOINT='https://script.google.com/macros/s/AKfycbxV7Mwh6OS_kPW29oTEpCdltwDUNgQTmfeB-tBhCjhBFoDz_mMT5UD128HENevFrhP1/exec';
+const STATS_MARKER='usage-stats-v1', STATS_CACHE_PREFIX='uri-mokjang-usage-cache-v1:';
+let statsResult=null,statsBusy=false,statsAgain=false,statsLastTry=0,statsNotice='조회 대기',statsVerifiedSession=null;
+function statsGetLocal(k){try{return localStorage.getItem(k)}catch(_){return null}}
+function statsSetLocal(k,v){try{localStorage.setItem(k,v);return localStorage.getItem(k)===v}catch(_){return false}}
+function statsBody(){const r=statsResult&&statsResult.day===today()?statsResult:null;return '<div class="stats-counts"><div class="stats-count"><span>오늘 이용자 수</span><b>'+(r?num(r.today):'—')+'</b></div><div class="stats-count"><span>누적 이용자 수</span><b>'+(r?num(r.total)+(r.capped?'+':''):'—')+'</b></div></div><p class="muted" role="status">'+esc(statsNotice)+' · Google 동기화 계정 기준 · 미연결 이용자 제외'+(r?.capped?' · 신규 집계 한도 도달':'')+'</p><p class="muted">동일 계정은 PC·휴대폰을 합쳐 한 명으로 집계합니다. 무작위 통계 코드만 전송하며 목장 자료와 이메일·계정 식별값은 수집하지 않습니다. <a href="./privacy.html" target="_blank" rel="noopener" style="color:inherit">자세히</a></p>'}
+function statsPanel(){return '<section class="panel stats-panel" aria-label="우리목장 공개 이용 통계"><div class="stats-title"><h2>우리목장 이용 현황</h2><button type="button" class="stats-refresh" onclick="statsRefresh(true)">새로고침</button></div><div id="statsCardBody">'+statsBody()+'</div></section>'}
+function statsDraw(){let b=$('statsCardBody');if(b)b.innerHTML=statsBody();}
+function statsRandom(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')}
+async function statsCacheKey(account){
+ // This digest is ONLY a local cache namespace, never sent to any server.
+ const bytes=new TextEncoder().encode('uri-mokjang-local-usage-cache-v1:'+account);
+ return STATS_CACHE_PREFIX+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+function statsCached(k){try{const x=JSON.parse(statsGetLocal(k)||'null');return x&&/^[0-9a-f]{32}$/.test(x.token)&&typeof x.day==='string'?x:null}catch(_){return null}}
+function statsRememberedAccount(){try{return syncMeta()?.account||null}catch(_){return null}}
+function statsValidSession(s,account){return Boolean(s&&s===syncSession&&s.gen===syncGeneration&&s.account===account&&s.until>Date.now()+30000&&statsRememberedAccount()===account)}
+// A completely separate Drive metadata request; never invoke syncFetch, syncStop,
+// syncList, syncWrite, or change the farm state when statistics fail.
+async function statsDrive(s,account,url,options={}){
+ if(!statsValidSession(s,account))throw Error('통계 연결 없음');
+ let r=await statsFetch(url,{...options,headers:{...options.headers,Authorization:'Bearer '+s.token},redirect:'error'});
+ if(!statsValidSession(s,account)||!r.ok)throw Error('통계 준비 실패');
+ return await r.json();
+}
+async function statsCodes(s,account){
+ const files=[];let next='';
+ for(let i=0;i<5;i++){
+  let q=new URLSearchParams({spaces:'appDataFolder',q:"appProperties has { key='uri_mokjang' and value='usage-stats-v1' }",fields:'nextPageToken,files(id,createdTime,appProperties)',pageSize:'100'});
+  if(next)q.set('pageToken',next);
+  let r=await statsDrive(s,account,syncAPI+'/files?'+q);
+  if(!Array.isArray(r.files))throw Error('통계 코드 목록 오류');
+  for(let f of r.files){if(f.appProperties?.uri_mokjang===STATS_MARKER&&/^[0-9a-f]{32}$/.test(f.appProperties.token)&&typeof f.id==='string'&&typeof f.createdTime==='string')files.push(f)}
+  next=r.nextPageToken||'';if(!next)return files.sort((a,b)=>a.createdTime.localeCompare(b.createdTime)||a.id.localeCompare(b.id));
+ }throw Error('통계 코드 확인 필요');
+}
+async function statsAccountCode(s,account){
+ let files=await statsCodes(s,account);
+ if(!files.length){
+  // A small independent metadata-only file, NOT any existing farm record or sync backup.
+  const meta={name:'uri-mokjang-usage-id-v1.json',parents:['appDataFolder'],mimeType:'application/json',appProperties:{uri_mokjang:STATS_MARKER,token:statsRandom()}};
+  let result=await statsDrive(s,account,syncAPI+'/files?fields=id,createdTime,appProperties',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(meta)});
+  if(!result.id)throw Error('통계 코드 생성 확인 필요');
+  // Re-read the list to choose the earliest token if two devices initialize together.
+  // Never delete or overwrite any duplicate metadata files.
+  files=await statsCodes(s,account);
+  if(!files.length)throw Error('통계 코드 확인 대기');
+ }
+ return files[0].appProperties.token;
+}
+async function statsAccountVisit(){
+ const account=statsRememberedAccount();if(!account)return;
+ const key=await statsCacheKey(account),s=syncSession;
+ let cached=statsCached(key),token=cached?.token;
+ if(statsValidSession(s,account)&&(!cached||statsVerifiedSession!==s)){
+  // Reconcile a cached code against the per-account Drive file on a new valid session.
+  token=await statsAccountCode(s,account);statsVerifiedSession=s;
+  if(statsRememberedAccount()!==account||!statsValidSession(s,account))return;
+  if(cached?.token!==token){cached={token,day:''};statsSetLocal(key,JSON.stringify(cached))}
+ }
+ if(!token||statsRememberedAccount()!==account)return;
+ if(cached?.token===token&&cached.day===today())return;
+ const day=today();
+ if(await statsRecord(token))statsSetLocal(key,JSON.stringify({token,day}));
+}
+
+function statsValidate(v){return v&&v.ok===true&&v.service==='uri-mokjang-stats-v1'&&v.day===today()&&Number.isSafeInteger(v.today)&&Number.isSafeInteger(v.total)&&v.today>=0&&v.total>=v.today&&v.total<=2000&&typeof v.capped==='boolean'?{day:v.day,today:v.today,total:v.total,capped:v.capped}:null}
+async function statsFetch(url,options){const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);try{return await fetch(url,{...options,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:c.signal})}finally{clearTimeout(t)}}
+// Fallback for Apps Script's redirected read response. Remote JS is sandboxed;
+// the frame has no access to farm records, app storage, or Google OAuth state.
+function statsReadSandbox(){
+ return new Promise((resolve,reject)=>{
+  const nonce=statsRandom(),url=new URL(STATS_ENDPOINT);url.searchParams.set('callback','uriFarmStatsV1');url.searchParams.set('_',String(Date.now()));
+  const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.referrerPolicy='no-referrer';frame.hidden=true;frame.title='공개 합계 조회';
+  let done=false,timer;
+  function end(v){if(done)return;done=true;clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();if(v)resolve(v);else reject(Error('통계 조회 불가'))}
+  function receive(e){if(e.source===frame.contentWindow&&e.origin==='null'&&e.data?.nonce===nonce)end(statsValidate(e.data.payload))}
+  window.addEventListener('message',receive);timer=setTimeout(()=>end(null),10000);
+  const code='const nonce='+JSON.stringify(nonce)+';function send(payload){parent.postMessage({nonce,payload},"*")}window.uriFarmStatsV1=send;const s=document.createElement("script");s.src='+JSON.stringify(url.href)+';s.referrerPolicy="no-referrer";s.onerror=()=>send(null);document.body.appendChild(s);';
+  frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' https://script.google.com https://script.googleusercontent.com; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><body><script>'+code+'<'+'/script></body>';
+  try{document.body.appendChild(frame)}catch(_){end(null)}
+ });
+}
+async function statsRead(){try{const url=new URL(STATS_ENDPOINT);url.searchParams.set('_',String(Date.now()));let resp=await statsFetch(url.href,{mode:'cors'});if(!resp.ok)throw Error('통계 조회 불가');let v=statsValidate(await resp.json());if(!v)throw Error('집계 응답 확인 필요');return v}catch(_){return await statsReadSandbox()}}
+async function statsRecord(id){
+ // No identifier in the URL, no cookies or connection to farm data.
+ const params={method:'POST',headers:{'Content-Type':'text/plain'},body:'device='+id};
+ try{const resp=await statsFetch(STATS_ENDPOINT,{...params,mode:'cors'});if(!resp.ok)return false;const value=await resp.json();if(!statsValidate(value))return false;return true}catch(_){
+  // Apps Script may not expose the redirected response cross-origin; the same
+  // token is deduplicated on the server if the first request was processed.
+  try{await statsFetch(STATS_ENDPOINT,{...params,mode:'no-cors'});return true}catch(_){return false}
+ }
+}
+async function statsRefresh(force=false){
+ if(location.protocol!=='https:')return; // no local-file or insecure telemetry
+ if(statsBusy){if(force)statsAgain=true;return}
+ if(!force&&Date.now()-statsLastTry<300000)return;
+ statsBusy=true;statsLastTry=Date.now();statsNotice='조회 중…';statsDraw();
+ try{
+  // Failure to prepare a private token cannot prevent the public totals from loading.
+  try{await statsAccountVisit()}catch(_){}
+  statsResult=await statsRead();statsNotice='한국 시간 기준';
+ }catch(_){statsNotice=statsResult&&statsResult.day===today()?'마지막 확인 값 · 일시 연결 지연':'일시 연결 지연 · 목장관리는 계속 사용 가능'}
+ finally{statsBusy=false;statsDraw();if(statsAgain){statsAgain=false;statsRefresh(true)}}
+}
+
+if(syncRemembered())syncMessage='이전 연결이 있습니다 · 동기화 다시 연결 필요';render();if(location.protocol==='https:'){setTimeout(()=>statsRefresh(),700);window.addEventListener('focus',()=>statsRefresh());window.addEventListener('online',()=>statsRefresh(true))}if(SYNC_CLIENT_ID){if(syncRemembered()&&!initialError&&!state.demo)syncLoadGsi();setInterval(()=>syncRun(),SYNC_POLL);window.addEventListener('focus',()=>syncRun());window.addEventListener('online',()=>syncRun());window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC_KEY){syncStop();syncDisplay('다른 창에서 기록 또는 연결이 변경되었습니다. 새로고침 후 연결하세요.')}})}if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(()=>{});
 </script></body></html>
 
 
