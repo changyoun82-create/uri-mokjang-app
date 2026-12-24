@@ -18,7 +18,7 @@ header{gap:10px}header .logo{min-width:0}header .logo>div:last-child{min-width:0
 
 
 /* Notice center: separate from all farm records. */
-.header-actions .notice-trigger{white-space:nowrap;padding:10px 12px}
+.header-actions .notice-trigger{white-space:nowrap;padding:10px 12px;position:relative}.notice-header-new{position:absolute;right:-3px;top:-5px;z-index:1;min-width:15px;height:15px;padding:0 3px;display:inline-flex;align-items:center;justify-content:center;line-height:1;background:#fff2ef;border:1px solid #f5b0a6;border-radius:8px;color:#bc2f28;font-weight:800;font-size:10px;pointer-events:none}.notice-header-new[hidden]{display:none}
 #noticeModal{width:min(620px,94vw);padding:0;max-height:88vh;overflow:auto}
 .notice-head{position:sticky;top:0;background:white;z-index:2;padding:19px 22px;border-bottom:1px solid #dce6df;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .notice-head h2{margin:0;font-size:22px;letter-spacing:-.5px}
@@ -53,7 +53,7 @@ header{gap:10px}header .logo{min-width:0}header .logo>div:last-child{min-width:0
  header .logo{gap:5px}
  header strong{font-size:18px}
 }
-</style></head><body><header><div class="logo"><div class="logo-icon">牧</div><div><strong>우리목장</strong><small id="farmHeader">내 목장</small></div></div><div class="header-actions"><span id="visitorTotal" class="visitor-total" aria-live="polite">전체 이용자 수 —</span><button class="notice-trigger" id="noticeTrigger" onclick="openNoticeCenter()">알림</button><button onclick="go('settings')">내 설정</button></div></header><div class="layout"><nav id="nav"></nav><main id="main"></main></div><div class="bottom" id="bottom"></div><dialog id="modal"></dialog><dialog id="noticeModal" aria-labelledby="noticeHeading"></dialog><div id="toast" role="status"></div><input id="file" type="file" hidden><script>
+</style></head><body><header><div class="logo"><div class="logo-icon">牧</div><div><strong>우리목장</strong><small id="farmHeader">내 목장</small></div></div><div class="header-actions"><span id="visitorTotal" class="visitor-total" aria-live="polite">전체 이용자 수 —</span><button class="notice-trigger" id="noticeTrigger" onclick="openNoticeCenter()">알림<span id="noticeHeaderNew" class="notice-header-new" aria-label="새 게시물" hidden>N</span></button><button onclick="go('settings')">내 설정</button></div></header><div class="layout"><nav id="nav"></nav><main id="main"></main></div><div class="bottom" id="bottom"></div><dialog id="modal"></dialog><dialog id="noticeModal" aria-labelledby="noticeHeading"></dialog><div id="toast" role="status"></div><input id="file" type="file" hidden><script>
 'use strict';
 const KEY='uri-mokjang-v1', GROUPS=['착유우','건유우','육성우','송아지','기타','사육 확인 필요','판매·도태'], HEIFER_GROUPS=['큰송우(임신)','큰송우(미임신·미확인)','중송우','어송우','독우'], HEIFER_UNKNOWN='육성우(월령 확인 필요)', TYPES=['수정','임신확인','임신미확인','유산','건유','분만'], navs=[['home','홈'],['cows','개체관리'],['repro','번식관리'],['milk','납유관리'],['ledger','가계부'],['settings','설정·백업']];
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), num=x=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:2}), today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10), dateAdd=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}, dateOK=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s, uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2), clone=x=>JSON.parse(JSON.stringify(x));
@@ -280,6 +280,7 @@ const NOTICES=Object.freeze([
 const NOTICE_READ_KEY='uri-mokjang-notice-read-v1';
 function loadNoticeRead(){try{const a=JSON.parse(localStorage.getItem(NOTICE_READ_KEY)||'[]');return new Set(Array.isArray(a)?a.filter(v=>typeof v==='string'):[])}catch(_){return new Set()}}
 let noticeRead=loadNoticeRead(),noticeDetailId=null;
+function renderNoticeIndicator(){const el=$('noticeHeaderNew');if(el)el.hidden=!NOTICES.some(n=>!noticeRead.has(n.id))}
 function renderNoticeCenter(){
  const dialog=$('noticeModal'),item=NOTICES.find(n=>n.id===noticeDetailId);
  const head='<div class="notice-head"><h2 id="noticeHeading">알림</h2><button type="button" class="notice-close" aria-label="알림 닫기" onclick="closeNoticeCenter()">×</button></div>';
@@ -290,17 +291,17 @@ function renderNoticeCenter(){
  }
  dialog.scrollTop=0;
 }
-function openNoticeCenter(){noticeRead=new Set([...noticeRead,...loadNoticeRead()]);noticeDetailId=null;renderNoticeCenter();if(!$('noticeModal').open)$('noticeModal').showModal()}
+function openNoticeCenter(){noticeRead=new Set([...noticeRead,...loadNoticeRead()]);noticeDetailId=null;renderNoticeIndicator();renderNoticeCenter();if(!$('noticeModal').open)$('noticeModal').showModal()}
 function closeNoticeCenter(){if($('noticeModal').open)$('noticeModal').close();noticeDetailId=null}
 function openNoticeDetail(id){
  if(!NOTICES.some(n=>n.id===id))return;
  noticeDetailId=id;
  const next=new Set([...noticeRead,...loadNoticeRead()]);next.add(id);noticeRead=next;
  try{localStorage.setItem(NOTICE_READ_KEY,JSON.stringify([...next]))}catch(_){}
- renderNoticeCenter()
+ renderNoticeIndicator();renderNoticeCenter()
 }
 function backNoticeList(){noticeDetailId=null;renderNoticeCenter()}
-window.addEventListener('storage',e=>{if(e.key===NOTICE_READ_KEY||e.key===null){noticeRead=loadNoticeRead();if($('noticeModal').open)renderNoticeCenter()}});
+window.addEventListener('storage',e=>{if(e.key===NOTICE_READ_KEY||e.key===null){noticeRead=loadNoticeRead();renderNoticeIndicator();if($('noticeModal').open)renderNoticeCenter()}});
 
 // Existing herd classification: separate read-only plan, then group-only commit.
 function prepareGroupReclassification(rows,db=state){
@@ -522,7 +523,7 @@ async function visitorRefresh(force=false){
  }catch(_){visitorDraw(null)}finally{visitorBusy=false}
 }
 
-if(syncRemembered())syncMessage='이전 연결이 있습니다 · 동기화 다시 연결 필요';render();if(location.protocol==='https:'){setTimeout(()=>visitorRefresh(),700);window.addEventListener('focus',()=>visitorRefresh());window.addEventListener('online',()=>visitorRefresh(true))}if(SYNC_CLIENT_ID){if(syncRemembered()&&!initialError&&!state.demo)syncLoadGsi();setInterval(()=>syncRun(),SYNC_POLL);window.addEventListener('focus',()=>syncRun());window.addEventListener('online',()=>syncRun());window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC_KEY){syncStop();syncDisplay('다른 창에서 기록 또는 연결이 변경되었습니다. 새로고침 후 연결하세요.')}})}if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(()=>{});
+if(syncRemembered())syncMessage='이전 연결이 있습니다 · 동기화 다시 연결 필요';render();renderNoticeIndicator();if(location.protocol==='https:'){setTimeout(()=>visitorRefresh(),700);window.addEventListener('focus',()=>visitorRefresh());window.addEventListener('online',()=>visitorRefresh(true))}if(SYNC_CLIENT_ID){if(syncRemembered()&&!initialError&&!state.demo)syncLoadGsi();setInterval(()=>syncRun(),SYNC_POLL);window.addEventListener('focus',()=>syncRun());window.addEventListener('online',()=>syncRun());window.addEventListener('storage',e=>{if(e.key===KEY||e.key===SYNC_KEY){syncStop();syncDisplay('다른 창에서 기록 또는 연결이 변경되었습니다. 새로고침 후 연결하세요.')}})}if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>reg.update().catch(()=>{})).catch(()=>{});
 </script></body></html>
 
 
