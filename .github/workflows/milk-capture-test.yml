@@ -1,0 +1,41 @@
+name: Android milk capture test APK
+on:
+  push:
+    branches: ["test/mobile-milk-capture"]
+    paths: [".github/workflows/milk-capture-test.yml"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collector tests
+        run: node milk-mobile-test/collector.test.cjs
+      - name: Build isolated debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="$PWD/milk-mobile-test"
+          SDK="$ANDROID_HOME"
+          PLAT="$SDK/platforms/android-35/android.jar"
+          if [ ! -f "$PLAT" ]; then sdkmanager "platforms;android-35"; fi
+          B="$SDK/build-tools/35.0.0"
+          if [ ! -x "$B/aapt2" ]; then sdkmanager "build-tools;35.0.0"; fi
+          mkdir -p build/classes build/dex build/assets out
+          cp "$SRC/collector.js" build/assets/
+          "$B/aapt2" link -o build/base.apk --manifest "$SRC/AndroidManifest.xml" -I "$PLAT" -A build/assets
+          javac -encoding UTF-8 -source 8 -target 8 -classpath "$PLAT" -d build/classes "$SRC/MainActivity.java"
+          "$B/d8" --lib "$PLAT" --min-api 26 --output build/dex $(find build/classes -name '*.class')
+          cp build/base.apk build/unsigned.apk
+          ( cd build/dex && zip -q ../unsigned.apk classes.dex )
+          "$B/zipalign" -p -f 4 build/unsigned.apk build/aligned.apk
+          keytool -genkeypair -keystore build/test.jks -storepass android -keypass android -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Milk Capture Test"
+          "$B/apksigner" sign --ks build/test.jks --ks-pass pass:android --key-pass pass:android --out out/uri-mokjang-milk-test.apk build/aligned.apk
+          "$B/apksigner" verify --verbose out/uri-mokjang-milk-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uri-mokjang-milk-test
+          path: out/uri-mokjang-milk-test.apk
+          retention-days: 1
