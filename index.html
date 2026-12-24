@@ -15,7 +15,45 @@ dialog:has(#importPreview){width:min(850px,95vw)}#importPreview .tablewrap{max-h
 
 /* Compact cumulative visitor total, without a dashboard or explanatory panel. */
 header{gap:10px}header .logo{min-width:0}header .logo>div:last-child{min-width:0}header small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.header-actions{display:flex;align-items:center;gap:12px;flex:none}.visitor-total{font-size:12px;line-height:1.35;color:#d2e8db;white-space:nowrap;font-weight:550}.visitor-total b{font-weight:700;color:white}@media(max-width:600px){header{gap:6px}.header-actions{gap:7px}.visitor-total{font-size:11px}.header-actions button{font-size:14px;padding:10px}.logo-icon{flex:none}}@media(max-width:370px){.header-actions{gap:5px}.visitor-total{font-size:10px}.header-actions button{font-size:12px;padding:9px 7px}header strong{font-size:19px}.logo{gap:6px}.logo-icon{width:36px;height:36px}}
-</style></head><body><header><div class="logo"><div class="logo-icon">牧</div><div><strong>우리목장</strong><small id="farmHeader">내 목장</small></div></div><div class="header-actions"><span id="visitorTotal" class="visitor-total" aria-live="polite">전체 이용자 수 —</span><button onclick="go('settings')">내 설정</button></div></header><div class="layout"><nav id="nav"></nav><main id="main"></main></div><div class="bottom" id="bottom"></div><dialog id="modal"></dialog><div id="toast" role="status"></div><input id="file" type="file" hidden><script>
+
+
+/* Notice center: separate from all farm records. */
+.header-actions .notice-trigger{white-space:nowrap;padding:10px 12px}
+#noticeModal{width:min(620px,94vw);padding:0;max-height:88vh;overflow:auto}
+.notice-head{position:sticky;top:0;background:white;z-index:2;padding:19px 22px;border-bottom:1px solid #dce6df;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.notice-head h2{margin:0;font-size:22px;letter-spacing:-.5px}
+.notice-close{font-size:20px;line-height:1;padding:8px 11px;background:#eef3ef;min-width:40px;min-height:40px}
+.notice-body{padding:4px 22px 22px}
+.notice-list{display:grid}
+.notice-item{width:100%;text-align:left;background:white;color:#20392f;border-bottom:1px solid #e0e9e2;border-radius:0;padding:16px 0;display:block;font-weight:400}
+.notice-item:last-child{border-bottom:0}
+.notice-item:hover{background:#f5f8f5;filter:none}
+.notice-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#64766c;font-size:12px;margin-bottom:6px}
+.notice-kind{color:#176b4b;font-weight:650}
+.notice-title{font-weight:700;font-size:16px;line-height:1.45;letter-spacing:-.3px;overflow-wrap:anywhere}
+.notice-new{display:inline-block;color:#cb332b;font-size:12px;font-weight:800;vertical-align:super;margin-left:5px;line-height:1}
+.notice-summary{font-size:13px;color:#65776c;line-height:1.55;margin-top:4px;font-weight:400}
+.notice-detail{padding-top:16px}
+.notice-detail h3{font-size:22px;line-height:1.4;margin:10px 0 14px;letter-spacing:-.5px}
+.notice-detail-content{border-top:1px solid #e0e9e2;padding-top:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.8}
+.notice-detail .footer{margin-top:22px}
+.notice-detail .footer button{padding:12px 15px}
+@media(max-width:600px){
+ .header-actions .notice-trigger{padding:9px 9px;font-size:13px}
+ #noticeModal{width:94vw}
+ .notice-head{padding:15px 16px}
+ .notice-body{padding:4px 16px 18px}
+ .notice-detail{padding-top:16px}
+}
+@media(max-width:370px){
+ .header-actions{gap:4px}
+ .header-actions .notice-trigger{font-size:12px;padding:8px 7px}
+ .header-actions .visitor-total{max-width:80px;white-space:normal;font-size:10px}
+ header .logo-icon{width:32px;height:32px;font-size:19px}
+ header .logo{gap:5px}
+ header strong{font-size:18px}
+}
+</style></head><body><header><div class="logo"><div class="logo-icon">牧</div><div><strong>우리목장</strong><small id="farmHeader">내 목장</small></div></div><div class="header-actions"><span id="visitorTotal" class="visitor-total" aria-live="polite">전체 이용자 수 —</span><button class="notice-trigger" id="noticeTrigger" onclick="openNoticeCenter()">알림</button><button onclick="go('settings')">내 설정</button></div></header><div class="layout"><nav id="nav"></nav><main id="main"></main></div><div class="bottom" id="bottom"></div><dialog id="modal"></dialog><dialog id="noticeModal" aria-labelledby="noticeHeading"></dialog><div id="toast" role="status"></div><input id="file" type="file" hidden><script>
 'use strict';
 const KEY='uri-mokjang-v1', GROUPS=['착유우','건유우','육성우','송아지','기타','사육 확인 필요','판매·도태'], HEIFER_GROUPS=['큰송우(임신)','큰송우(미임신·미확인)','중송우','어송우','독우'], HEIFER_UNKNOWN='육성우(월령 확인 필요)', TYPES=['수정','임신확인','임신미확인','유산','건유','분만'], navs=[['home','홈'],['cows','개체관리'],['repro','번식관리'],['milk','납유관리'],['ledger','가계부'],['settings','설정·백업']];
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), num=x=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:2}), today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10), dateAdd=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}, dateOK=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s, uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2), clone=x=>JSON.parse(JSON.stringify(x));
@@ -230,6 +268,39 @@ function closeImport(){$('modal').close();importData=null}
 function finishImport(){try{let p=currentImportPlan();if(p.errors||!(p.added+p.updated))throw Error('등록할 정상 개체를 확인하세요.');if(confirm('신규 '+p.added+'두, 수정 '+p.updated+'두를 저장할까요? 사육 확인 필요 개체는 우군을 확인하기 전까지 전체 사육두수에서 제외됩니다.')&&commit(p.next,'엑셀 일괄 등록 완료')){$('modal').close();importData=null}}catch(e){toast(e.message)}}
 function importXlsx(){if(state.demo){toast('가상 데이터 체험 중입니다. 실제 개체 등록 전 백업 후 새 목장을 시작하세요.');return}choose('.xlsx',async f=>{if(f.size>10e6)throw Error('10MB 이하 XLSX 파일을 사용하세요.');showImport(await readXlsx(await f.arrayBuffer()),f.name)})}
 
+
+
+// Public announcements contain no private farm data. Confirmation is local-only.
+const NOTICES=Object.freeze([
+ {id:'20261224-herd-reclass-v1',date:'2026-12-24',kind:'업데이트',title:'기존 개체 우군 자동 분리',summary:'산차와 검정일 유량을 기준으로 기존 개체의 우군만 변경할 수 있어요.',body:'개체관리 → 기존 우군 자동 분리 → 최신 젖소개량사업소 검정성적 엑셀 선택 → 결과 확인 → 확인 후 우군만 변경\n\n• 착유우: 1산 이상, 검정일 유량 있음\n• 건유우: 1산 이상, 검정일 유량 0 또는 빈값\n• 육성우: 산차 0, 생년월일과 목장별 월령 기준 적용\n\n이표번호가 일치하는 개체만 변경하며 기존 개체 정보와 번식·납유·가계부 기록은 유지합니다. 신규 개체와 판매·도태 개체는 변경하지 않습니다. 최신 검정성적과 실제 사육 상태를 비교해 확인한 뒤 반영하세요.'},
+ {id:'20261224-xlsx-birth-v1',date:'2026-12-24',kind:'업데이트',title:'엑셀 일괄 등록 및 생년월일 보완',summary:'검정성적 엑셀을 신규 등록하고 생년월일이 없는 개체를 조회하세요.',body:'개체관리 → 엑셀 일괄 등록 → 젖소개량사업소 개체 검정성적 엑셀 선택 → 미리보기 → 확인 후 등록\n\n신규 개체는 산차와 검정일 유량을 기준으로 우군이 지정됩니다.\n\n생년월일이 비어 있다면 개체관리 → 생년월일 일괄 보완 → 미등록 개체 조회 → 조회 결과 확인 후 빈 생년월일을 채우세요. 기존 생년월일은 덮어쓰지 않습니다.\n\n육성우는 등록된 생년월일과 목장별 월령 기준에 맞춰 자동 분류됩니다.'},
+ {id:'20261224-guide-v1',date:'2026-12-24',kind:'사용설명서',title:'우리목장 간편 사용설명서',summary:'개체 등록부터 PC·휴대폰 동기화, 백업까지 한 번에 확인하세요.',body:'1. 엑셀 개체 등록\n개체관리 → 엑셀 일괄 등록 → 젖소개량사업소 최신 .xlsx 파일 선택 → 미리보기 확인 → 등록\n\n2. 생년월일 등록\n개체관리 → 생년월일 일괄 보완 → 미등록 개체 조회 → 확인 후 반영\n\n3. 우군 관리\n기존 우군 자동 분리로 검정성적을 대조하세요. 육성우 월령 구분은 설정에서 목장별로 바꿀 수 있습니다. 기본: 독우 2개월 미만, 어송우 2~6개월 미만, 중송우 6~12개월 미만, 큰송우 12개월 이상. 임신 확인 기록이 있으면 임신 큰송우로 표시합니다.\n\n4. 번식·납유·가계부\n각 메뉴에서 필요한 기록을 등록하고 개체 이력을 확인하세요.\n\n5. 동기화 및 백업\n설정 → PC·휴대폰 동기화 → 같은 Google 계정으로 연결하세요. 설정에서 전체 백업도 받을 수 있습니다.\n\n다른 목장의 기록과 공유되지 않으며, 별도 사용료 없이 이용할 수 있습니다.'}
+]);
+
+const NOTICE_READ_KEY='uri-mokjang-notice-read-v1';
+function loadNoticeRead(){try{const a=JSON.parse(localStorage.getItem(NOTICE_READ_KEY)||'[]');return new Set(Array.isArray(a)?a.filter(v=>typeof v==='string'):[])}catch(_){return new Set()}}
+let noticeRead=loadNoticeRead(),noticeDetailId=null;
+function renderNoticeCenter(){
+ const dialog=$('noticeModal'),item=NOTICES.find(n=>n.id===noticeDetailId);
+ const head='<div class="notice-head"><h2 id="noticeHeading">알림</h2><button type="button" class="notice-close" aria-label="알림 닫기" onclick="closeNoticeCenter()">×</button></div>';
+ if(item){
+  dialog.innerHTML=head+'<div class="notice-body notice-detail"><div class="notice-meta"><span class="notice-kind">'+esc(item.kind)+'</span><span>'+esc(item.date)+'</span></div><h3>'+esc(item.title)+'</h3><div class="notice-detail-content">'+esc(item.body)+'</div><div class="footer"><button type="button" onclick="backNoticeList()">목록</button></div></div>';
+ }else{
+  dialog.innerHTML=head+'<div class="notice-body"><div class="notice-list">'+NOTICES.map(n=>'<button type="button" class="notice-item" onclick="openNoticeDetail(\''+esc(n.id)+'\')"><div class="notice-meta"><span class="notice-kind">'+esc(n.kind)+'</span><span>'+esc(n.date)+'</span></div><div class="notice-title">'+esc(n.title)+(noticeRead.has(n.id)?'':'<span class="notice-new" aria-label="새 게시물">N</span>')+'</div><div class="notice-summary">'+esc(n.summary)+'</div></button>').join('')+'</div></div>';
+ }
+ dialog.scrollTop=0;
+}
+function openNoticeCenter(){noticeRead=new Set([...noticeRead,...loadNoticeRead()]);noticeDetailId=null;renderNoticeCenter();if(!$('noticeModal').open)$('noticeModal').showModal()}
+function closeNoticeCenter(){if($('noticeModal').open)$('noticeModal').close();noticeDetailId=null}
+function openNoticeDetail(id){
+ if(!NOTICES.some(n=>n.id===id))return;
+ noticeDetailId=id;
+ const next=new Set([...noticeRead,...loadNoticeRead()]);next.add(id);noticeRead=next;
+ try{localStorage.setItem(NOTICE_READ_KEY,JSON.stringify([...next]))}catch(_){}
+ renderNoticeCenter()
+}
+function backNoticeList(){noticeDetailId=null;renderNoticeCenter()}
+window.addEventListener('storage',e=>{if(e.key===NOTICE_READ_KEY||e.key===null){noticeRead=loadNoticeRead();if($('noticeModal').open)renderNoticeCenter()}});
 
 // Existing herd classification: separate read-only plan, then group-only commit.
 function prepareGroupReclassification(rows,db=state){
