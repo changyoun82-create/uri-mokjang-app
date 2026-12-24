@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const {validate,merge}=require('./collector.js');
+const row=(date,amount)=>({date,amount});
+const today='2026-12-25',normalize=r=>validate(r,2026,12,'하',today);
+const rows=normalize([row('12/16','1,234.5'),row('12/17','1235'),row('12/17','1,235')]);
+assert.deepEqual(rows,[{date:'2026-12-16',amount:1234.5},{date:'2026-12-17',amount:1235}]);
+let old={'2026-12-16':1200,'2026-12-14':1210};const before=JSON.stringify(old);
+let p=merge(old,rows);assert.equal(p.added,1);assert.equal(p.conflict,1);assert.equal(p.entries['2026-12-16'],1200);assert.equal(JSON.stringify(old),before);
+p=merge(p.entries,rows);assert.equal(p.added,0);assert.equal(p.duplicate,1);assert.equal(p.conflict,1);
+for(const x of [row('03/16','1200'),row('12/15','1200'),row('12/26','1200'),row('12/32','1200'),row('12/20','12,3'),row('12/20','0'),row('12/20','1e3'),row('12/20','-1200')])assert.throws(()=>normalize([x]));
+assert.throws(()=>normalize([row('12/16','1200'),row('12/16','1201')]));
+assert.throws(()=>validate([row('02/29','1200')],2026,2,'하','2026-03-01'));
+assert.equal(validate([row('02/29','1200')],2028,2,'하','2028-03-01').length,1);
+console.log('PASS: date/half/future/leap year, amount format, duplicates, conflicts, original records unchanged (15 checks)');
