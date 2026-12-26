@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>우리목장 · 납유량 등록 시험</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f3f6f3;color:#203b31;line-height:1.6}header{background:#174a39;color:white;padding:22px 20px}header h1{margin:0;font-size:23px}header p{margin:2px 0 0;font-size:14px;opacity:.85}main{max-width:760px;margin:auto;padding:16px}section{background:white;border:1px solid #d9e5dd;border-radius:14px;margin:0 0 14px;padding:20px;box-shadow:0 3px 10px #19472b09}h2{font-size:18px;margin:0 0 14px}p{margin:8px 0}label{font-weight:600;display:block;font-size:14px;margin:12px 0 5px}input[type=month],textarea{font:inherit;width:100%;border:1px solid #bcd0c4;border-radius:9px;padding:10px}textarea{min-height:145px;resize:vertical}button{background:#1b6b4c;color:white;border:0;font:inherit;font-weight:700;border-radius:9px;padding:12px 15px;cursor:pointer}button:disabled{opacity:.5;cursor:default}.secondary{background:#e5eee8;color:#225840}.buttons{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.warn{background:#fff6df;border:1px solid #f0daa4;color:#684a18;border-radius:9px;padding:10px 12px;font-size:14px}.muted{color:#597065;font-size:14px}.check{display:flex;gap:9px;align-items:flex-start;line-height:1.5}.check input{width:20px;height:20px;flex:none}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:10px 4px;border-bottom:1px solid #e5ebe7}td:last-child,th:last-child{text-align:right}output{display:block;font-weight:650;overflow-wrap:anywhere}#status{color:#1b6b4c}#status.error{color:#a33925}a{color:#17654a}.note{font-size:13px;color:#597065}</style></head>
+<body><header><h1>우리목장 · 납유량 등록 시험</h1><p>서울우유 일별 납유량 · 독립 시험판</p></header><main>
+<section><h2>납유자료 가져오기</h2><p class="warn">직접 자동수집은 아직 미연동입니다. 이 시험판은 복사한 날짜와 수량을 한꺼번에 등록하는 방식만 확인합니다. 기존 목장 기록과 Google Drive에는 접근하지 않고, 페이지를 닫으면 시험 기록이 사라집니다.</p><p class="muted">가상자료로 먼저 시험하거나 공식 조회 화면에서 날짜와 수량만 복사하세요. 자동으로 단위를 추정하지 않습니다.</p>
+<div class="buttons"><button id="demo" class="secondary" type="button">가상자료 불러오기</button></div>
+<label for="month">조회 연월</label><input id="month" type="month">
+<label for="raw">날짜와 수량</label><textarea id="raw" placeholder="예시: 12/01 1,234.5&#10;12/02 1,250"></textarea>
+<div class="buttons"><button type="button" id="preview" class="secondary">자료 확인</button></div><output id="previewStatus" aria-live="polite"></output>
+<label class="check"><input type="checkbox" id="confirmed"> <span>확정 일별 납유량이며 단위가 kg임을 확인했어요. 가상자료는 kg으로 가정합니다.</span></label>
+<button id="register" type="button" disabled>시험 등록</button>
+<p class="note">실제 서울우유 화면의 단위 및 확정 여부가 확인되지 않았다면 선택하지 마세요. 이 버튼은 시험 기록만 생성합니다.</p><output id="status" aria-live="polite"></output>
+</section><section><h2>시험 납유 기록</h2><p id="count" class="muted">0건</p><table><thead><tr><th>날짜</th><th>납유량(kg)</th><th>구분</th></tr></thead><tbody id="records"></tbody></table><p class="note">착유두수와 실제 납유 가능 두수는 자료에 없으므로 미확인으로 처리합니다.</p></section></main>
+<script>
+function validDate(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return false;const x=new Date(d+'T00:00:00Z');return Number.isFinite(x.getTime())&&x.toISOString().slice(0,10)===d}
+function localToday(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
+function parseRows(raw,month,asOf=localToday()){
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month>asOf.slice(0,7))throw Error('조회 연월을 확인해 주세요.');
+ if(typeof raw!=='string'||raw.length>12000)throw Error('자료 크기를 확인해 주세요.');
+ const lines=raw.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const rows=[], seen=new Map();let duplicates=0;
+ for(let i=0;i<lines.length;i++){
+  let line=lines[i], m=line.match(/^(\d{2}\/\d{2}|\d{4}-\d{2}-\d{2})\s+(.+)$/);
+  if(!m&&/^(?:\d{2}\/\d{2}|\d{4}-\d{2}-\d{2})$/.test(line)&&i+1<lines.length)m=[null,line,lines[++i]];
+  if(!m)throw Error('날짜와 수량만 복사해 주세요. '+(i+1)+'번째 줄 확인 필요');
+  let date=m[1].includes('/')?month.slice(0,4)+'-'+m[1].replace('/','-'):m[1];
+  if(!validDate(date)||date.slice(0,7)!==month||date>asOf)throw Error('조회 연월과 납유일이 다르거나 미래 날짜입니다.');
+  let quantity=m[2].trim();if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(quantity))throw Error('수량 형식을 확인해 주세요.');
+  let kg=Number(quantity.replace(/,/g,''));if(!Number.isFinite(kg)||kg<0||kg>1000000)throw Error('수량 범위를 확인해 주세요.');
+  if(seen.has(date)){if(seen.get(date)!==kg)throw Error('같은 날짜의 수량이 서로 다릅니다. 등록하지 않습니다.');duplicates++;continue}
+  seen.set(date,kg);rows.push({date,kg});
+ }
+ if(!rows.length||rows.length>31)throw Error('한 달치 납유 자료만 지원합니다.');
+ return {rows,duplicates};
+}
+function planMilk(current,rows,{unit,final}){
+ if(unit!=='kg'||final!==true)throw Error('확정 일별 납유량(kg) 확인이 필요합니다.');
+ const next=current.map(x=>({...x})),index=new Map(next.map(x=>[x.date,x])),review=[];let added=0,skipped=0;
+ for(const r of rows){
+  if(!validDate(r.date)||typeof r.kg!=='number'||!Number.isFinite(r.kg)||r.kg<0||r.kg>1000000)throw Error('납유자료 오류');
+  const old=index.get(r.date);
+  if(old){if(old.kg===r.kg)skipped++;else review.push(r.date);continue;}
+  const item={date:r.date,kg:r.kg,count:null,deliver:null,source:'seoulmilk'};next.push(item);index.set(r.date,item);added++;
+ }
+ return {next,added,skipped,review};
+}
+const el=id=>document.getElementById(id);let db=[],pending=null;
+el('month').value=localToday().slice(0,7);
+function render(){el('count').textContent=db.length+'건';el('records').replaceChildren();for(const r of [...db].sort((a,b)=>b.date.localeCompare(a.date))){const tr=document.createElement('tr');for(const v of [r.date,r.kg.toLocaleString('ko-KR'),r.source==='seoulmilk'?'시험 가져오기':'기존 가상 기록']){const td=document.createElement('td');td.textContent=v;tr.append(td)}el('records').append(tr)}}
+function updateButton(){el('register').disabled=!(pending&&el('confirmed').checked)}
+function invalidate(){pending=null;el('confirmed').checked=false;el('previewStatus').textContent='';el('status').textContent='';updateButton()}
+function preview(){try{pending=parseRows(el('raw').value,el('month').value);el('previewStatus').textContent=pending.rows.length+'개 날짜 확인 · 같은 수량 중복 '+pending.duplicates+'건';el('status').textContent='';}catch(e){pending=null;el('previewStatus').textContent=e.message}updateButton()}
+el('raw').addEventListener('input',invalidate);el('month').addEventListener('input',invalidate);
+el('confirmed').addEventListener('change',updateButton);
+el('preview').addEventListener('click',preview);
+el('demo').addEventListener('click',()=>{if(db.length&&!confirm('현재 화면의 시험 기록을 가상자료로 바꿀까요? 실제 목장 기록에는 영향이 없습니다.'))return;const t=localToday(),d=new Date(t.slice(0,7)+'-01T00:00:00Z');if(+t.slice(8)<3)d.setUTCMonth(d.getUTCMonth()-1);const month=d.toISOString().slice(0,7),m=month.slice(5);el('month').value=month;el('raw').value=m+'/01 1,230.5\n'+m+'/02 1,245.2\n'+m+'/03 1,260.0';db=[{date:month+'-01',kg:1210,count:40,deliver:39}];invalidate();el('confirmed').checked=true;preview();render()});
+el('register').addEventListener('click',()=>{try{const p=parseRows(el('raw').value,el('month').value),a=planMilk(db,p.rows,{unit:el('confirmed').checked?'kg':null,final:el('confirmed').checked});db=a.next;el('status').className='';el('status').textContent='신규 '+a.added+'건 · 중복 '+(a.skipped+p.duplicates)+'건 · 기존 기록 보호 '+a.review.length+'건'+(a.review.length?' ('+a.review.join(', ')+')':'');render()}catch(e){el('status').className='error';el('status').textContent=e.message}});render();
+</script></body></html>
